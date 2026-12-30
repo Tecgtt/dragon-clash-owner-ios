@@ -1,0 +1,40 @@
+name: Build DC Owner unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          set -e
+          mkdir -p extracted
+          unzip -q dragon-clash-owner-ios-project.zip -d extracted
+          find extracted -maxdepth 4 -type d -name 'Zaika.xcodeproj' -print
+      - name: Build unsigned app
+        run: |
+          set -e
+          PROJECT=$(find extracted -type d -name 'Zaika.xcodeproj' | head -n 1)
+          if [ -z "$PROJECT" ]; then echo 'Zaika.xcodeproj not found in zip'; find extracted -maxdepth 5 | head -n 200; exit 1; fi
+          echo "Project: $PROJECT"
+          xcodebuild -project "$PROJECT" -scheme Zaika -configuration Release -sdk iphoneos -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          APP=$(find build/DerivedData/Build/Products -type d -name '*.app' | head -n 1)
+          if [ -z "$APP" ]; then echo 'No .app product found'; find build -maxdepth 6 | head -n 200; exit 1; fi
+          echo "App: $APP"
+          rm -rf Payload DC-Owner-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry DC-Owner-unsigned.ipa Payload
+          ls -lh DC-Owner-unsigned.ipa
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DC-Owner-unsigned-IPA
+          path: DC-Owner-unsigned.ipa
+          if-no-files-found: error
